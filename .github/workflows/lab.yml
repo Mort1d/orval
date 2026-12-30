@@ -28,7 +28,7 @@ jobs:
       # The new tests stay, so that they fail without the change.
       - name: Restore the sources of master
         if: matrix.code == 'main'
-        run: git checkout b8bef8a3b46a -- packages/core/src/utils/string.ts packages/zod/src/index.ts packages/effect/src/index.ts
+        run: git checkout b8bef8a3be584369a2cbdf06a7b5764d92708441 -- packages/core/src/utils/string.ts packages/zod/src/index.ts packages/effect/src/index.ts
       - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           node-version: 22.x
