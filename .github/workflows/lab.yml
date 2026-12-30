@@ -64,7 +64,11 @@ jobs:
         run: set -o pipefail; vp run -w test:snapshots 2>&1 | tee "$RUNNER_TEMP/test.log"
       - name: Regenerated output matches the committed one
         if: ${{ !cancelled() && matrix.part == 'generated' }}
-        run: git status --short -- tests samples > "$RUNNER_TEMP/changed.txt"; cat "$RUNNER_TEMP/changed.txt"; echo "changed files: $(wc -l < "$RUNNER_TEMP/changed.txt")"
+        run: |
+          git status --short -- tests samples > changed.txt
+          cat changed.txt
+          echo "changed files $(wc -l < changed.txt)"
+          rm changed.txt
       - name: Test samples
         if: ${{ !cancelled() && matrix.part == 'generated' }}
         run: set -o pipefail; vp run -w test:samples 2>&1 | tee "$RUNNER_TEMP/samples.log"
