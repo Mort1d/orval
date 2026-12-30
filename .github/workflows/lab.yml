@@ -1,0 +1,72 @@
+name: lab
+on:
+  push:
+    branches: ['lab/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.part }} ${{ matrix.code }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        code: [fix, main]
+        part: [packages, generated]
+        include:
+          - { os: windows-latest, code: fix, part: packages }
+          - { os: windows-latest, code: fix, part: generated }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 5
+      # The new tests stay, so that they fail without the change.
+      - name: Restore the sources of master
+        if: matrix.code == 'main'
+        run: git checkout b8bef8a3b46a -- packages/core/src/utils/string.ts packages/zod/src/index.ts packages/effect/src/index.ts
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version: 22.x
+          cache: true
+      - uses: oven-sh/setup-bun@v2
+      - run: vp install --frozen-lockfile
+      - run: vp run -w build:release
+
+      - name: Format, lint and types
+        if: matrix.part == 'packages' && matrix.code == 'fix'
+        run: |
+          vp fmt --check packages
+          vp run -w lint
+          vp run -w lint:samples
+          vp run -w lint:tests
+          vp run -w typecheck
+      - name: Test packages
+        if: ${{ !cancelled() && matrix.part == 'packages' }}
+        run: set -o pipefail; vp run -w test 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      - name: Verify snapshot
+        if: matrix.part == 'generated'
+        run: set -o pipefail; vp run -w test:snapshots 2>&1 | tee "$RUNNER_TEMP/test.log"
+      - name: Regenerated output matches the committed one
+        if: ${{ !cancelled() && matrix.part == 'generated' }}
+        run: git status --short -- tests samples | tee /dev/stderr | wc -l
+      - name: Test samples
+        if: ${{ !cancelled() && matrix.part == 'generated' }}
+        run: set -o pipefail; vp run -w test:samples 2>&1 | tee "$RUNNER_TEMP/samples.log"
+      - name: Verify generated code can build
+        if: ${{ !cancelled() && matrix.part == 'generated' }}
+        run: vp run -F orval-tests build
+
+      - name: Summary
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/test.log "$RUNNER_TEMP"/samples.log; do
+            [ -f "$f" ] || continue
+            echo "== $f"
+            sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E "Test Files|  Tests |FAIL |vp run: " | sort | uniq | head -80
+          done
